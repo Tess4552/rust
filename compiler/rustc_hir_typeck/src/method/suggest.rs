@@ -49,7 +49,7 @@ use super::probe::{AutorefOrPtrAdjustment, IsSuggestion, Mode, ProbeScope};
 use super::{CandidateSource, MethodError, NoMatchData};
 use crate::diagnostics::{self, CandidateTraitNote, NoAssociatedItem};
 use crate::expr_use_visitor::expr_place;
-use crate::method::probe::UnsatisfiedPredicates;
+use crate::method::probe::{ProbeTraitInfctxt, UnsatisfiedPredicates};
 use crate::{Expectation, FnCtxt};
 
 /// Tracks trait bounds and detects duplicates between ref and non-ref versions of self types.
@@ -2288,7 +2288,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                         .unwrap_or(Ty::new_misc_error(self.tcx)),
                 );
 
-                let Ok(candidates) = self.probe_for_name_many(
+                let Ok(candidates) = self.infcx.probe_for_name_many(
                     Mode::MethodCall,
                     item_name,
                     None,
@@ -2296,6 +2296,10 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                     rcvr_ty,
                     source_expr.hir_id,
                     ProbeScope::TraitsInScope,
+                    self.param_env,
+                    self.body_def_id,
+                    self.mod_id,
+                    Some(self),
                 ) else {
                     return;
                 };
@@ -2653,6 +2657,10 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                             rcvr_ty,
                             expr_id,
                             ProbeScope::TraitsInScope,
+                            self.param_env,
+                            self.body_def_id,
+                            self.mod_id,
+                            Some(self),
                         )
                         .is_ok()
             })
@@ -3759,7 +3767,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             return;
         };
         for (deref_ty, _) in self.autoderef(DUMMY_SP, rcvr_ty).silence_errors().skip(1) {
-            if let Ok(pick) = self.probe_for_name(
+            if let Ok(pick) = self.infcx.probe_for_name(
                 Mode::Path,
                 item_name,
                 expected.only_has_type(self),
@@ -3767,6 +3775,10 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                 deref_ty,
                 ty.hir_id,
                 ProbeScope::TraitsInScope,
+                self.param_env,
+                self.body_def_id,
+                self.mod_id,
+                Some(self),
             ) {
                 if deref_ty.is_suggestable(self.tcx, true)
                     // If this method receives `&self`, then the provided

@@ -35,8 +35,7 @@ use tracing::{debug, instrument};
 use super::FnCtxt;
 use crate::diagnostics::{self, ExprParenthesesNeeded, SuggestBoxingForReturnImplTrait};
 use crate::fn_ctxt::rustc_span::BytePos;
-use crate::method::probe;
-use crate::method::probe::{IsSuggestion, Mode, ProbeScope};
+use crate::method::probe::{self, IsSuggestion, Mode, ProbeScope, ProbeTraitInfctxt};
 
 impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
     pub(crate) fn fn_sig(&self) -> Option<ty::FnSig<'tcx>> {
@@ -1964,7 +1963,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             ))
             | hir::ExprKind::Path(QPath::TypeRelative(ty, segment))
                 if let Some(self_ty) = self.typeck_results.borrow().node_type_opt(ty.hir_id)
-                    && let Ok(pick) = self.probe_for_name(
+                    && let Ok(pick) = self.infcx.probe_for_name(
                         Mode::Path,
                         Ident::new(capitalized_name, segment.ident.span),
                         Some(expected_ty),
@@ -1972,6 +1971,10 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
                         self_ty,
                         expr.hir_id,
                         ProbeScope::TraitsInScope,
+                        self.param_env,
+                        self.body_def_id,
+                        self.mod_id,
+                        Some(self),
                     ) =>
             {
                 (pick.item, segment)

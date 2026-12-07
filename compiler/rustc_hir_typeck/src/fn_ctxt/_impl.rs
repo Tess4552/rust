@@ -21,7 +21,7 @@ use rustc_hir_analysis::hir_ty_lowering::{
     GenericPathSegment, HirTyLowerer, IsMethodCall, RegionInferReason,
 };
 use rustc_infer::infer::canonical::{Canonical, OriginalQueryValues, QueryResponse};
-use rustc_infer::infer::{DefineOpaqueTypes, InferResult};
+use rustc_infer::infer::{DefineOpaqueTypes, InferCtxt, InferResult};
 use rustc_infer::traits::{TraitErrors, WellFormedLoc};
 use rustc_lint_defs::builtin::{SELF_CONSTRUCTOR_FROM_OUTER_ITEM, UNREACHABLE_CODE};
 use rustc_middle::ty::adjustment::{Adjust, Adjustment, AutoBorrow, DerefAdjustKind};
@@ -1675,23 +1675,9 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         };
         (ctxt, result)
     }
+}
 
-    /// Instantiate a QueryResponse in a probe context, without a
-    /// good ObligationCause.
-    pub(crate) fn probe_instantiate_query_response(
-        &self,
-        span: Span,
-        original_values: &OriginalQueryValues<'tcx>,
-        query_result: &Canonical<'tcx, QueryResponse<'tcx, Ty<'tcx>>>,
-    ) -> InferResult<'tcx, Ty<'tcx>> {
-        self.instantiate_query_response_and_region_obligations(
-            &self.misc(span),
-            self.param_env,
-            original_values,
-            query_result,
-        )
-    }
-
+impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
     /// Returns `true` if an expression is contained inside the LHS of an assignment expression.
     pub(crate) fn expr_in_place(&self, mut expr_id: HirId) -> bool {
         let mut contained_in_place = false;

@@ -23,7 +23,7 @@ use rustc_trait_selection::traits::{self, NormalizeExt};
 use tracing::{debug, instrument};
 
 pub(crate) use self::MethodError::*;
-use self::probe::{IsSuggestion, ProbeScope};
+use self::probe::{IsSuggestion, ProbeScope, ProbeTraitInfctxt};
 use crate::FnCtxt;
 use crate::method::probe::UnsatisfiedPredicates;
 
@@ -95,7 +95,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         call_expr_id: hir::HirId,
         return_type: Option<Ty<'tcx>>,
     ) -> bool {
-        match self.probe_for_name(
+        match self.infcx.probe_for_name(
             probe::Mode::MethodCall,
             method_name,
             return_type,
@@ -103,6 +103,10 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             self_ty,
             call_expr_id,
             ProbeScope::TraitsInScope,
+            self.param_env,
+            self.body_def_id,
+            self.mod_id,
+            Some(self),
         ) {
             Ok(pick) => {
                 pick.maybe_emit_unstable_name_collision_hint(
@@ -285,7 +289,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         call_expr: &hir::Expr<'_>,
         scope: ProbeScope<'tcx>,
     ) -> probe::PickResult<'tcx> {
-        let pick = self.probe_for_name(
+        let pick = self.infcx.probe_for_name(
             probe::Mode::MethodCall,
             method_name,
             None,
@@ -293,6 +297,10 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             self_ty,
             call_expr.hir_id,
             scope,
+            self.param_env,
+            self.body_def_id,
+            self.mod_id,
+            Some(self),
         )?;
         pick.maybe_emit_unstable_name_collision_hint(self.tcx, method_name.span, call_expr.hir_id);
         Ok(pick)
@@ -306,7 +314,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
         scope: ProbeScope<'tcx>,
         return_type: Option<Ty<'tcx>>,
     ) -> probe::PickResult<'tcx> {
-        let pick = self.probe_for_name(
+        let pick = self.infcx.probe_for_name(
             probe::Mode::MethodCall,
             method_name,
             return_type,
@@ -314,6 +322,10 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             self_ty,
             call_expr.hir_id,
             scope,
+            self.param_env,
+            self.body_def_id,
+            self.mod_id,
+            Some(self),
         )?;
         Ok(pick)
     }
@@ -529,7 +541,7 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             }
         }
 
-        let pick = self.probe_for_name(
+        let pick = self.infcx.probe_for_name(
             probe::Mode::Path,
             method_name,
             None,
@@ -537,6 +549,10 @@ impl<'a, 'tcx> FnCtxt<'a, 'tcx> {
             self_ty,
             expr_id,
             ProbeScope::TraitsInScope,
+            self.param_env,
+            self.body_def_id,
+            self.mod_id,
+            Some(self),
         );
         let pick = match (pick, struct_variant) {
             // Fall back to a resolution that will produce an error later.
