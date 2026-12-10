@@ -1,8 +1,9 @@
 //@ aux-crate: dep=const-eval-priv.rs
 //@ run-pass
 
-#![feature(type_info)]
+#![feature(type_info, rustc_attrs, fn_static)]
 use std::any::TypeId;
+use std::ops::FnPtr;
 
 const fn type_id_of_val<T: 'static>(_: &T) -> TypeId {
     //~^ WARN function `type_id_of_val` is never used
@@ -30,6 +31,12 @@ fn c<'a, 'b>() {
     }
 }
 
+fn foo<T>() {}
+#[rustc_comptime]
+fn bar<T: 'static>(_: &T) -> TypeId {
+    TypeId::of::<T>()
+}
+
 fn main() {
     const {
         // Tests the querying of non-public items from another crate (const-eval-priv.rs)
@@ -49,4 +56,24 @@ fn main() {
                 && type_id_foo.get_impl_const("Aaa").is_some()
         );
     };
+
+    let (a, e) = const {
+        assert!(bar(&foo::<i32>).fn_def_to_code().is_some());
+        assert!(bar(&foo::<i32>).fn_def_to_fn_ptr::<fn()>().is_some());
+
+        (
+            bar(&std::mem::transmute::<i32, u32>).fn_def_to_code().unwrap(),
+            bar(&std::mem::transmute::<i32, u32>)
+                .fn_def_to_fn_ptr::<unsafe fn(i32) -> u32>()
+                .unwrap(),
+        )
+    };
+
+    let a = unsafe { <unsafe fn(i32) -> u32>::from_ptr(a) };
+
+    let b: i32 = -1;
+    // let c: u32 = unsafe { a(b) };
+    let d: u32 = unsafe { e(b) };
+    // dbg!(c);
+    dbg!(d);
 }

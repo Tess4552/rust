@@ -442,8 +442,8 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
             sym::type_id_fn_def_to_fn_ptr => {
                 let tcx = self.tcx();
 
-                let ty = self.read_type_id(&args[0])?;
-                let ty_exp = instance.args.type_at(0); // Note: early bound lifetime parameters are erased
+                let ty = dbg!(self.read_type_id(&args[0])?);
+                let ty_exp = dbg!(instance.args.type_at(0)); // Note: early bound lifetime parameters are erased
 
                 let (infcx, param_env) =
                     self.tcx.infer_ctxt().build_with_typing_env(self.typing_env());
@@ -457,12 +457,33 @@ impl<'tcx> InterpCx<'tcx, CompileTimeMachine<'tcx>> {
                     && ocx.sup(&cause, param_env, ty_exp.fn_sig(tcx), ty.fn_sig(tcx)).is_ok()
                     && ocx.evaluate_obligations_error_on_ambiguity().no_errors()
                     && ocx.resolve_regions(CRATE_DEF_ID, param_env, []).is_empty()
-                    && let ty::FnDef(def_id, _args) = ty.kind()
+                    && let ty::FnDef(def_id, args) = dbg!(ty.kind())
+                    && tcx.intrinsic(def_id).is_none()
                     && let Some(inst) = ty::Instance::resolve_for_fn_ptr(
                         tcx,
                         self.typing_env(),
                         def_id,
                         GenericArgs::empty(),
+                    ) {
+                    Some(self.fn_ptr(FnVal::Instance(inst)))
+                } else {
+                    None
+                };
+
+                self.write_option(res, dest, |s, dest, ptr| s.write_pointer(ptr, &dest))?;
+            }
+
+            sym::type_id_fn_def_to_code => {
+                let ty = self.read_type_id(&args[0])?;
+
+                let res = if let ty::FnDef(def_id, args) = ty.kind()
+                    && self.tcx.intrinsic(def_id).is_none()
+                    && !args.has_non_region_bound_vars()
+                    && let Some(inst) = ty::Instance::resolve_for_fn_ptr(
+                        self.tcx(),
+                        self.typing_env(),
+                        def_id,
+                        self.tcx().instantiate_bound_regions_with_erased(args),
                     ) {
                     Some(self.fn_ptr(FnVal::Instance(inst)))
                 } else {
